@@ -861,7 +861,9 @@ No explanation. Only the JSON.`;
   }
 
   // Strategy 2-4: CORS proxy chain
+  const WORKER_PROXY_BASE = 'https://worker.bifisse-marwa.workers.dev'; // your Cloudflare Worker (same as le360deck)
   const PROXIES = [
+    url => ({ url: `${WORKER_PROXY_BASE}/?url=${encodeURIComponent(url)}`, extract: async r => ({ html: await r.text() }) }),
     url => ({ url: `https://corsproxy.io/?${encodeURIComponent(url)}`, extract: async r => ({ html: await r.text() }) }),
     url => ({ url: `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, extract: async r => ({ html: (await r.json()).contents }) }),
     url => ({ url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`, extract: async r => ({ html: await r.text() }) }),

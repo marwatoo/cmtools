@@ -243,7 +243,9 @@
   </div>
 
   <script>
-    const PROXY = (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url);
+    const WORKER_PROXY_BASE = 'https://worker.bifisse-marwa.workers.dev'; // your Cloudflare Worker (same as le360deck)
+    const PROXY = (url) => WORKER_PROXY_BASE + '/?url=' + encodeURIComponent(url);
+    const PROXY_FALLBACK = (url) => 'https://corsproxy.io/?url=' + encodeURIComponent(url);
 
     const handleInput = document.getElementById('handleInput');
     const searchBtn = document.getElementById('searchBtn');
@@ -276,10 +278,12 @@
       const url = 'https://www.youtube.com/@' + handle;
 
       try {
-        const html = await fetch(PROXY(url), { mode: 'cors' }).then(r => {
+        const grab = r => {
           if (!r.ok) throw new Error('Channel not found');
           return r.text();
-        });
+        };
+        const html = await fetch(PROXY(url), { mode: 'cors' }).then(grab)
+          .catch(() => fetch(PROXY_FALLBACK(url), { mode: 'cors' }).then(grab));
 
         const idMatch = html.match(/channel_id=([^"&]+)/) || html.match(/"channelId":"([^"]+)"/);
         if (!idMatch) throw new Error('Could not find channel ID');

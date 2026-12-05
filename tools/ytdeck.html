@@ -550,7 +550,9 @@
 <script src="../assets/theme.js"></script>
 <script>
 
+const WORKER_PROXY_BASE = 'https://worker.bifisse-marwa.workers.dev'; // your Cloudflare Worker (same as le360deck)
 const PROXIES = [
+  url => `${WORKER_PROXY_BASE}/?url=${encodeURIComponent(url)}`,
   url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
   url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
   url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
