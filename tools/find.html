@@ -103,7 +103,6 @@
 
     <div class="warn" id="hint" style="display:none;color:var(--muted);font-size:.85rem;line-height:1.5"></div>
     <div class="warn" id="diag" style="display:block;color:var(--muted);font-size:.75rem;font-family:ui-monospace,monospace"></div>
-    <div class="warn" id="warn">This page is loaded over HTTPS, so the browser will block connections to local http:// addresses. Save the file and open it from your phone's storage, or host it over plain http.</div>
 
     <div class="actions">
       <button id="again">Scan again</button>
@@ -126,8 +125,6 @@
   const $ = id => document.getElementById(id);
   const app = $('app');
   let runId = 0;
-
-  if (location.protocol === 'https:') $('warn').style.display = 'block';
 
   const setState = s => { app.className = 'state-' + s; };
   const fmt = n => n.toLocaleString();
