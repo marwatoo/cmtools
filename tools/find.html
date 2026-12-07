@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find my TV</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071a22">
+<style>
+  :root {
+    --bg: #071a22;
+    --bg2: #0c2a35;
+    --ink: #e8f4f1;
+    --dim: #86a6ab;
+    --line: #17424f;
+    --scan: #62e6c0;
+    --found: #ffc857;
+    --bad: #ff7a6b;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { min-height: 100vh; min-height: 100dvh; overscroll-behavior: none; touch-action: manipulation;
+         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input { -webkit-user-select: text; user-select: text; }
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(120% 70% at 50% 0%, #0f3a48 0%, transparent 60%),
+      linear-gradient(180deg, var(--bg2), var(--bg));
+    background-color: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 28px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    overflow-x: hidden;
+  }
+  main { width: 100%; max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 22px; margin: auto 0; }
+
+  h1 { font-size: clamp(26px, 7vw, 32px); font-weight: 700; letter-spacing: -0.02em; margin: 0; text-align: center; }
+  .sub { color: var(--dim); font-size: 15px; text-align: center; margin: 6px 0 0; min-height: 22px; line-height: 1.4; }
+
+  /* ---------- Radar ---------- */
+  .radar { position: relative; width: min(78vw, 320px); aspect-ratio: 1; border-radius: 50%; }
+  .radar svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ring { fill: none; stroke: var(--line); stroke-width: 1.2; }
+  .cross { stroke: var(--line); stroke-width: 1; }
+  .disc { fill: rgba(98, 230, 192, 0.04); }
+  .sweep {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(98,230,192,0) 0deg, rgba(98,230,192,0) 250deg, rgba(98,230,192,.55) 360deg);
+    animation: spin 2.4s linear infinite;
+    -webkit-mask: radial-gradient(circle, #000 69%, transparent 70%);
+            mask: radial-gradient(circle, #000 69%, transparent 70%);
+  }
+  .sweep::after {
+    content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 50%;
+    background: linear-gradient(var(--scan), transparent); transform: translateX(-1px);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .progress { fill: none; stroke: var(--scan); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .3s; }
+  .center-dot { fill: var(--scan); transition: fill .3s; }
+  .pulse { fill: none; stroke: var(--scan); stroke-width: 2; transform-origin: 50% 50%; animation: pulse 2.4s ease-out infinite; opacity: 0; }
+  .pulse.p2 { animation-delay: 1.2s; }
+  @keyframes pulse { 0% { transform: scale(.1); opacity: .7; } 100% { transform: scale(1); opacity: 0; } }
+
+  .blip { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--scan); animation: blip 1.6s ease-out forwards; }
+  @keyframes blip { 0% { transform: scale(0); opacity: 1; } 30% { transform: scale(1.4); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+
+  .radar.found .sweep, .radar.found .pulse { animation: none; opacity: 0; }
+  .radar.found .progress { stroke: var(--found); stroke-dashoffset: 0 !important; }
+  .radar.found .center-dot { fill: var(--found); }
+  .radar.found .found-ring { opacity: 1; transform: scale(1); }
+  .found-ring { fill: rgba(255, 200, 87, .12); stroke: var(--found); stroke-width: 2; opacity: 0; transform-origin: 50% 50%; transform: scale(.6); transition: all .5s cubic-bezier(.2,1.4,.4,1); }
+  .check { fill: none; stroke: var(--found); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 80; stroke-dashoffset: 80; }
+  .radar.found .check { animation: draw .5s .15s ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  .radar.failed .sweep, .radar.failed .pulse { animation: none; opacity: 0; }
+  .radar.failed .progress { stroke: var(--bad); }
+  .radar.failed .center-dot { fill: var(--bad); }
+
+  /* ---------- Status ---------- */
+  .status { width: 100%; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 12px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; color: var(--dim); }
+  .row b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 15px; word-break: break-all; text-align: right; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--scan), #9af5dc); border-radius: 99px; transition: width .2s linear; }
+  .found .bar i { background: var(--found); }
+
+  /* ---------- Subnet chips ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); font-variant-numeric: tabular-nums; transition: all .25s; }
+  .chip.active { color: var(--ink); border-color: var(--scan); box-shadow: 0 0 0 3px rgba(98,230,192,.12); }
+  .chip.done { opacity: .5; }
+  .chip.hit { color: #1d1500; background: var(--found); border-color: var(--found); opacity: 1; }
+
+  /* ---------- Actions ---------- */
+  .actions { display: flex; gap: 10px; width: 100%; }
+  button, .btn {
+    font: inherit; font-weight: 600; font-size: 15px; border: 0; border-radius: 16px; padding: 14px 18px; cursor: pointer; flex: 1;
+    color: var(--ink); background: rgba(255,255,255,.08); border: 1px solid var(--line); text-align: center; text-decoration: none;
+    transition: transform .12s, background .2s;
+  }
+  button:active, .btn:active { transform: scale(.97); }
+  button.primary, .btn.primary { background: var(--scan); color: #05241b; border-color: var(--scan); }
+  .btn.found { background: var(--found); color: #1d1500; border-color: var(--found); }
+  button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid var(--found); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Settings ---------- */
+  details { width: 100%; color: var(--dim); font-size: 14px; }
+  summary { cursor: pointer; padding: 8px 4px; list-style: none; text-align: center; }
+  summary::-webkit-details-marker { display: none; }
+  .settings { display: grid; gap: 12px; padding: 14px; margin-top: 6px; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: var(--radius); }
+  label { display: grid; gap: 6px; font-size: 13px; }
+  input { font: inherit; font-size: 16px; color: var(--ink); background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; width: 100%; }
+  .hint { font-size: 12.5px; line-height: 1.45; color: var(--dim); margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sweep, .pulse { animation-duration: 8s; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Looking for your TV</h1>
+    <p class="sub" id="sub">Scanning your Wi-Fi network</p>
+  </header>
+
+  <div class="radar" id="radar" aria-hidden="true">
+    <svg viewBox="0 0 200 200">
+      <circle class="disc" cx="100" cy="100" r="96"/>
+      <circle class="ring" cx="100" cy="100" r="64"/>
+      <circle class="ring" cx="100" cy="100" r="32"/>
+      <line class="cross" x1="100" y1="4" x2="100" y2="196"/>
+      <line class="cross" x1="4" y1="100" x2="196" y2="100"/>
+      <circle class="pulse" cx="100" cy="100" r="96"/>
+      <circle class="pulse p2" cx="100" cy="100" r="96"/>
+      <circle class="progress" id="arc" cx="100" cy="100" r="96" transform="rotate(-90 100 100)"/>
+      <circle class="found-ring" cx="100" cy="100" r="44"/>
+      <path class="check" d="M80 102 L95 117 L122 85"/>
+      <circle class="center-dot" cx="100" cy="100" r="5"/>
+    </svg>
+    <div class="sweep"></div>
+    <div id="blips"></div>
+  </div>
+
+  <div class="status" id="status">
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="row"><span>Checking</span><b id="current">—</b></div>
+    <div class="row"><span>Progress</span><b id="count">0 / 0</b></div>
+  </div>
+
+  <div class="chips" id="chips"></div>
+
+  <div class="actions">
+    <button id="rescan" class="primary" hidden>Scan again</button>
+    <a id="openNow" class="btn found" hidden>Open now</a>
+    <button id="toHttp" class="primary" hidden>Open http version</button>
+    <a id="lastTv" class="btn found" hidden>Open last TV</a>
+    <button id="stop">Stop</button>
+  </div>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <div class="settings">
+      <label>Port
+        <input id="port" inputmode="numeric" value="8765">
+      </label>
+      <label>Networks to scan
+        <input id="nets" value="192.168.1, 192.168.0, 192.168.43, 192.168.2, 192.168.100" autocapitalize="off" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Wait per address (ms)
+        <input id="timeout" inputmode="numeric" value="1200">
+      </label>
+      <label>Or enter the address yourself
+        <input id="manual" placeholder="192.168.1.133" autocapitalize="off" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="hint">Each network is scanned from .1 to .254. Use a short list to scan faster. Your TV is remembered, so the next visit connects right away.</p>
+      <button id="apply" class="primary">Apply and scan</button>
+    </div>
+  </details>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = {
+    radar: $('radar'), arc: $('arc'), title: $('title'), sub: $('sub'), current: $('current'),
+    count: $('count'), bar: $('barFill'), chips: $('chips'), stop: $('stop'), rescan: $('rescan'),
+    openNow: $('openNow'), blips: $('blips'), port: $('port'), nets: $('nets'), timeout: $('timeout'),
+    manual: $('manual'), toHttp: $('toHttp'), lastTv: $('lastTv'), apply: $('apply'), settings: $('settings'), status: $('status')
+  };
+
+  const CIRC = 2 * Math.PI * 96;
+  el.arc.style.strokeDasharray = CIRC;
+  el.arc.style.strokeDashoffset = CIRC;
+
+  const CONCURRENCY = 40;
+  const STORE_KEY = 'finder:lastHost';
+  let run = 0;           // identifies the current scan
+  let ctl = null;        // AbortController for the current scan
+  let state = 'idle';
+
+  const safeGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+  const validPort = () => {
+    const p = parseInt(el.port.value, 10);
+    return p > 0 && p < 65536 ? p : 8765;
+  };
+  const timeoutMs = () => Math.min(5000, Math.max(300, parseInt(el.timeout.value, 10) || 1200));
+  const parseNets = () => el.nets.value.split(/[\s,;]+/).map(s => s.trim().replace(/\.$/, ''))
+    .filter(s => /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(s));
+
+  // A response of any kind (even an opaque one) means something is listening.
+  // Refused connections and timeouts both reject.
+  function xhrProbe(url, ms, parent) {
+    return new Promise(resolve => {
+      const x = new XMLHttpRequest();
+      const finish = ok => { parent.removeEventListener('abort', onAbort); resolve(ok); };
+      const onAbort = () => { try { x.abort(); } catch (e) {} finish(false); };
+      parent.addEventListener('abort', onAbort);
+      x.timeout = ms;
+      x.onreadystatechange = () => { if (x.readyState === 2 || x.readyState === 4) finish(x.status > 0); };
+      x.onerror = x.ontimeout = () => finish(false);
+      try { x.open('GET', url, true); x.send(); } catch (e) { finish(false); }
+    });
+  }
+
+  async function probe(host, port, parent) {
+    const url = `http://${host}:${port}/`;
+    const t0 = performance.now();
+    let ok = false;
+    if (typeof fetch === 'function' && typeof AbortController === 'function') {
+      const c = new AbortController();
+      const onAbort = () => c.abort();
+      parent.addEventListener('abort', onAbort);
+      const t = setTimeout(() => c.abort(), timeoutMs());
+      try {
+        await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: c.signal });
+        ok = true;
+      } catch (e) {
+        ok = false;
+      } finally {
+        clearTimeout(t);
+        parent.removeEventListener('abort', onAbort);
+      }
+    } else {
+      ok = await xhrProbe(url, timeoutMs(), parent);
+    }
+    return { ok, ms: performance.now() - t0 };
+  }
+
+  function setProgress(done, total) {
+    const f = total ? done / total : 0;
+    el.arc.style.strokeDashoffset = CIRC * (1 - f);
+    el.bar.style.width = (f * 100).toFixed(1) + '%';
+    el.count.textContent = `${done} / ${total}`;
+  }
+
+  function blip() {
+    const b = document.createElement('div');
+    b.className = 'blip';
+    const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 34;
+    b.style.left = (50 + Math.cos(a) * r) + '%';
+    b.style.top = (50 + Math.sin(a) * r) + '%';
+    el.blips.appendChild(b);
+    setTimeout(() => b.remove(), 1700);
+  }
+
+  function renderChips(nets, activeIdx, hitIdx) {
+    el.chips.innerHTML = '';
+    nets.forEach((n, i) => {
+      const s = document.createElement('span');
+      s.className = 'chip' + (hitIdx === i ? ' hit' : i === activeIdx ? ' active' : i < activeIdx ? ' done' : '');
+      s.textContent = n + '.x';
+      el.chips.appendChild(s);
+    });
+  }
+
+  function setMode(mode) {
+    state = mode;
+    el.radar.classList.toggle('found', mode === 'found');
+    el.radar.classList.toggle('failed', mode === 'failed');
+    el.status.classList.toggle('found', mode === 'found');
+    el.stop.hidden = mode !== 'scanning';
+    el.rescan.hidden = mode === 'scanning' || mode === 'found';
+    el.openNow.hidden = mode !== 'found';
+  }
+
+  function found(host, port) {
+    const url = `http://${host}:${port}`;
+    safeSet(STORE_KEY, host);
+    setMode('found');
+    el.title.textContent = 'Found it';
+    el.sub.textContent = `Connecting to ${host}…`;
+    el.current.textContent = host;
+    el.openNow.href = url;
+    setTimeout(() => { try { location.replace(url); } catch (e) { location.href = url; } }, 900);
+  }
+
+  const isSecure = location.protocol === 'https:';
+
+  // Browsers block https pages from calling plain http addresses on your LAN,
+  // so a scan cannot work here. Offer the http version, or open an address directly.
+  function secureMode() {
+    run++; ctl && ctl.abort();
+    state = 'secure';
+    el.radar.classList.add('failed');
+    el.radar.classList.remove('found');
+    el.stop.hidden = true; el.rescan.hidden = true; el.openNow.hidden = true;
+    el.toHttp.hidden = false;
+    el.title.textContent = 'Secure page cannot scan';
+    el.sub.textContent = 'Browsers block https pages from reaching devices on your Wi-Fi. Open the http version of this page to scan.';
+    el.current.textContent = '—';
+    el.count.textContent = '—';
+    el.bar.style.width = '0%';
+    el.chips.innerHTML = '';
+    const last = safeGet(STORE_KEY);
+    if (last) {
+      el.lastTv.href = `http://${last}:${validPort()}`;
+      el.lastTv.textContent = `Open ${last}`;
+      el.lastTv.hidden = false;
+    }
+  }
+
+  async function scan() {
+    if (isSecure) {
+      const m = el.manual.value.trim();
+      if (m) { location.href = `http://${m}:${validPort()}`; return; }
+      secureMode();
+      return;
+    }
+    ctl && ctl.abort();
+    const myRun = ++run;
+    ctl = new AbortController();
+    const signal = ctl.signal;
+    const port = validPort();
+
+    // Build the list of hosts: manual first, then the remembered one, then each network.
+    const nets = parseNets();
+    const queue = [];
+    const seen = new Set();
+    const add = (h, netIdx) => { if (!seen.has(h)) { seen.add(h); queue.push({ host: h, net: netIdx }); } };
+    const manual = el.manual.value.trim();
+    if (manual) add(manual, -1);
+    const last = safeGet(STORE_KEY);
+    if (last) add(last, -1);
+    nets.forEach((n, i) => { for (let k = 1; k <= 254; k++) add(`${n}.${k}`, i); });
+
+    if (!queue.length) {
+      setMode('failed');
+      el.title.textContent = 'Nothing to scan';
+      el.sub.textContent = 'Add a network like 192.168.1 in Settings.';
+      return;
+    }
+
+    setMode('scanning');
+    el.title.textContent = 'Looking for your TV';
+    el.sub.textContent = 'Scanning your Wi-Fi network';
+    el.bar.style.width = '0%';
+    setProgress(0, queue.length);
+    renderChips(nets, 0, -1);
+
+    let next = 0, done = 0, hit = null, blocked = false, seenOk = false;
+    const fastFails = [];
+    const activeNets = new Map(); // net index -> remaining count
+    queue.forEach(q => activeNets.set(q.net, (activeNets.get(q.net) || 0) + 1));
+
+    async function worker() {
+      while (!hit && !signal.aborted) {
+        const i = next++;
+        if (i >= queue.length) return;
+        const { host, net } = queue[i];
+        el.current.textContent = host;
+        if (net >= 0) renderChips(nets, net, -1);
+        const res = await probe(host, port, signal);
+        if (signal.aborted || myRun !== run) return;
+        const ok = res.ok;
+        if (!ok && fastFails.length < CONCURRENCY) fastFails.push(res.ms);
+        if (!ok && !hit && !blocked && fastFails.length >= CONCURRENCY && done >= CONCURRENCY - 1 &&
+            Math.max(...fastFails) < 150 && !seenOk) {
+          blocked = true; ctl.abort();
+        }
+        if (ok) seenOk = true;
+        done++;
+        if (done % 3 === 0) blip();
+        setProgress(done, queue.length);
+        if (ok && !hit) { hit = { host, net }; ctl.abort(); }
+      }
+    }
+
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    if (myRun !== run) return;
+
+    if (hit) {
+      if (hit.net >= 0) renderChips(nets, -1, hit.net);
+      found(hit.host, port);
+    } else if (blocked) {
+      setMode('failed');
+      el.title.textContent = 'Network access is blocked';
+      el.sub.textContent = 'Every address failed instantly, so the app is probably not allowed to use plain http. In WebToApp, allow cleartext (HTTP) traffic and the internet permission, then rebuild.';
+      el.current.textContent = '—';
+    } else if (!signal.aborted) {
+      setMode('failed');
+      el.title.textContent = 'TV not found';
+      el.sub.textContent = `Nothing answered on port ${port}. Check the TV is on and on the same Wi-Fi.`;
+      el.current.textContent = '—';
+      renderChips(nets, nets.length, -1);
+    }
+  }
+
+  el.stop.addEventListener('click', () => {
+    run++; ctl && ctl.abort();
+    setMode('failed');
+    el.title.textContent = 'Scan stopped';
+    el.sub.textContent = 'Tap Scan again when you are ready.';
+  });
+  el.rescan.addEventListener('click', scan);
+  el.toHttp.addEventListener('click', () => {
+    location.href = 'http://' + location.host + location.pathname + location.search;
+  });
+  el.apply.addEventListener('click', () => { el.settings.open = false; scan(); });
+
+  // Remember the last used settings.
+  ['port', 'nets', 'timeout'].forEach(k => {
+    const v = safeGet('finder:' + k);
+    if (v) el[k].value = v;
+    el[k].addEventListener('change', () => safeSet('finder:' + k, el[k].value));
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state === 'failed' && !el.title.textContent.startsWith('Network access')) scan();
+  });
+  window.addEventListener('online', () => { if (state === 'failed') scan(); });
+
+  scan();
+})();
+</script>
+</body>
+</html>
